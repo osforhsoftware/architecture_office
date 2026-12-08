@@ -34,6 +34,7 @@ export function isStaffProjectFilter(value: string | undefined | null): value is
 export const PROJECT_CREATE_FLAGS = [
   { key: "site_visit_pending", label: "Site visit pending" },
   { key: "under_construction", label: "Under construction" },
+  { key: "plinth_inspection", label: "Plinth level inspection" },
 ] as const
 
 export function isOverdueDueDate(

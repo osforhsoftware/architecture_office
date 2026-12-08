@@ -26,6 +26,9 @@ export async function ensureProjectAcmmoUpdates() {
   await addProjectColumn(() =>
     sql`ALTER TABLE projects ADD COLUMN under_construction TINYINT(1) NOT NULL DEFAULT 0`,
   )
+  await addProjectColumn(() =>
+    sql`ALTER TABLE projects ADD COLUMN plinth_inspection TINYINT(1) NOT NULL DEFAULT 0`,
+  )
 
   try {
     await sql`
@@ -41,6 +44,29 @@ export async function ensureProjectAcmmoUpdates() {
     `
   } catch (error) {
     console.warn("[projects] could not ensure plinth service:", error)
+  }
+
+  // Live projects that already have Plinth as a custom/workflow service get the flag on
+  try {
+    await sql`
+      UPDATE projects p
+      SET plinth_inspection = 1
+      WHERE p.plinth_inspection = 0
+        AND (
+          EXISTS (
+            SELECT 1 FROM project_services ps
+            WHERE ps.project_id = p.id
+              AND ps.service_key = 'plinth_level_inspection'
+          )
+          OR EXISTS (
+            SELECT 1 FROM workflow_steps ws
+            WHERE ws.project_id = p.id
+              AND ws.service_key = 'plinth_level_inspection'
+          )
+        )
+    `
+  } catch (error) {
+    console.warn("[projects] could not sync plinth_inspection flag from services:", error)
   }
 
   try {

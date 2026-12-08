@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS projects (
   work_completed_at      DATETIME,
   site_visit_pending     TINYINT(1) NOT NULL DEFAULT 0,
   under_construction     TINYINT(1) NOT NULL DEFAULT 0,
+  plinth_inspection      TINYINT(1) NOT NULL DEFAULT 0,
   created_at       DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at       DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_projects_client   FOREIGN KEY (client_id)   REFERENCES clients(id),

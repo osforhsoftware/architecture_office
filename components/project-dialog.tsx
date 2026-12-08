@@ -381,20 +381,33 @@ export function ProjectDialog({
 
                 <FormSection title="Project Status Flags">
                   <p className="mb-2 text-xs text-muted-foreground">
-                    Optional markers — select all that apply.
+                    Optional markers — select all that apply. Plinth is also set when that
+                    custom service is selected.
                   </p>
                   <div className="flex flex-col gap-2">
-                    {PROJECT_CREATE_FLAGS.map((flag) => (
-                      <label key={flag.key} className="flex cursor-pointer items-center gap-2">
-                        <input
-                          type="checkbox"
-                          name="project_flags"
-                          value={flag.key}
-                          className="size-4 accent-primary"
-                        />
-                        <span className="text-sm">{flag.label}</span>
-                      </label>
-                    ))}
+                    {PROJECT_CREATE_FLAGS.map((flag) => {
+                      const plinthFromService =
+                        flag.key === "plinth_inspection" &&
+                        projectPackage === "custom" &&
+                        activeServiceKeys.includes("plinth_level_inspection")
+                      return (
+                        <label key={flag.key} className="flex cursor-pointer items-center gap-2">
+                          {plinthFromService ? (
+                            <input type="hidden" name="project_flags" value={flag.key} />
+                          ) : null}
+                          <input
+                            key={`${flag.key}-${plinthFromService ? "on" : "off"}`}
+                            type="checkbox"
+                            name={plinthFromService ? undefined : "project_flags"}
+                            value={flag.key}
+                            defaultChecked={plinthFromService}
+                            disabled={plinthFromService}
+                            className="size-4 accent-primary disabled:opacity-100"
+                          />
+                          <span className="text-sm">{flag.label}</span>
+                        </label>
+                      )
+                    })}
                   </div>
                 </FormSection>
 

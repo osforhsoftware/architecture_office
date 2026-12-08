@@ -68,6 +68,7 @@ export interface Project {
   work_completed_at: string | null
   site_visit_pending?: boolean
   under_construction?: boolean
+  plinth_inspection?: boolean
   created_at: string
   updated_at: string
   client_name?: string

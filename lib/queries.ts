@@ -652,11 +652,13 @@ export async function getProjectsPaginated(
         (${listFilter} = 'delayed' AND p.due_date < CURDATE() AND p.status NOT IN ('Closed', 'Completed', 'Cancelled')) OR
         (${listFilter} = 'site_visit_pending' AND p.site_visit_pending = 1) OR
         (${listFilter} = 'under_construction' AND p.under_construction = 1) OR
-        (${listFilter} = 'plinth_inspection' AND EXISTS (
-          SELECT 1 FROM workflow_steps ws
-          WHERE ws.project_id = p.id
-            AND ws.service_key = 'plinth_level_inspection'
-            AND ws.step_status IN ('pending', 'active')
+        (${listFilter} = 'plinth_inspection' AND (
+          p.plinth_inspection = 1 OR EXISTS (
+            SELECT 1 FROM workflow_steps ws
+            WHERE ws.project_id = p.id
+              AND ws.service_key = 'plinth_level_inspection'
+              AND ws.step_status IN ('pending', 'active')
+          )
         ))
       )
       AND (${search} IS NULL OR
@@ -697,11 +699,13 @@ export async function getProjectsPaginated(
               (${listFilter} = 'delayed' AND p.due_date < CURDATE() AND p.status NOT IN ('Closed', 'Completed', 'Cancelled')) OR
               (${listFilter} = 'site_visit_pending' AND p.site_visit_pending = 1) OR
               (${listFilter} = 'under_construction' AND p.under_construction = 1) OR
-              (${listFilter} = 'plinth_inspection' AND EXISTS (
-                SELECT 1 FROM workflow_steps ws
-                WHERE ws.project_id = p.id
-                  AND ws.service_key = 'plinth_level_inspection'
-                  AND ws.step_status IN ('pending', 'active')
+              (${listFilter} = 'plinth_inspection' AND (
+                p.plinth_inspection = 1 OR EXISTS (
+                  SELECT 1 FROM workflow_steps ws
+                  WHERE ws.project_id = p.id
+                    AND ws.service_key = 'plinth_level_inspection'
+                    AND ws.step_status IN ('pending', 'active')
+                )
               ))
             )
             AND (${search} IS NULL OR
@@ -740,11 +744,13 @@ export async function getProjectsPaginated(
               (${listFilter} = 'delayed' AND p.due_date < CURDATE() AND p.status NOT IN ('Closed', 'Completed', 'Cancelled')) OR
               (${listFilter} = 'site_visit_pending' AND p.site_visit_pending = 1) OR
               (${listFilter} = 'under_construction' AND p.under_construction = 1) OR
-              (${listFilter} = 'plinth_inspection' AND EXISTS (
-                SELECT 1 FROM workflow_steps ws
-                WHERE ws.project_id = p.id
-                  AND ws.service_key = 'plinth_level_inspection'
-                  AND ws.step_status IN ('pending', 'active')
+              (${listFilter} = 'plinth_inspection' AND (
+                p.plinth_inspection = 1 OR EXISTS (
+                  SELECT 1 FROM workflow_steps ws
+                  WHERE ws.project_id = p.id
+                    AND ws.service_key = 'plinth_level_inspection'
+                    AND ws.step_status IN ('pending', 'active')
+                )
               ))
             )
             AND (${search} IS NULL OR
@@ -1529,7 +1535,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       COALESCE(SUM(CASE WHEN due_date < CURDATE() AND status NOT IN ('Closed','Completed','Cancelled') THEN 1 ELSE 0 END), 0) AS \`delayed\`,
       COALESCE(SUM(CASE WHEN site_visit_pending = 1 THEN 1 ELSE 0 END), 0) AS site_visit_pending,
       COALESCE(SUM(CASE WHEN under_construction = 1 THEN 1 ELSE 0 END), 0) AS under_construction,
-      COALESCE(SUM(CASE WHEN EXISTS (
+      COALESCE(SUM(CASE WHEN plinth_inspection = 1 OR EXISTS (
         SELECT 1 FROM workflow_steps ws
         WHERE ws.project_id = projects.id
           AND ws.service_key = 'plinth_level_inspection'

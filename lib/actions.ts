@@ -1745,6 +1745,11 @@ export async function createProject(formData: FormData) {
   const projectFlags = new Set(formData.getAll("project_flags").map((v) => String(v)))
   const siteVisitPending = projectFlags.has("site_visit_pending")
   const underConstruction = projectFlags.has("under_construction")
+  // Custom Services → Plinth-Level Inspection also activates the status flag
+  const plinthInspection =
+    projectFlags.has("plinth_inspection") ||
+    (projectPackage === "custom" &&
+      selectedServices.includes("plinth_level_inspection"))
   const startDateInput = String(formData.get("start_date") || "").trim()
   const customStartAt =
     isSuperAdmin(admin.role) && startDateInput && !isLocalToday(startDateInput)
@@ -1778,14 +1783,14 @@ export async function createProject(formData: FormData) {
           due_date, project_amount, invoice_number, project_package,
           building_number, building_permit_number, drawing_number, edgebook_number, refer_name, notes,
           req_architectural_plan, req_building_permit, req_regularization,
-          site_visit_pending, under_construction, created_at
+          site_visit_pending, under_construction, plinth_inspection, created_at
         )
         VALUES (
           ${code}, ${name}, ${clientId}, ${location}, ${type}, ${priority}, 'Awaiting Assignment', 'Planning & Design', 0,
           ${dueDate}, ${amount}, ${invoice}, ${projectPackage},
           ${residential.buildingNumber}, ${residential.buildingPermitNumber}, ${drawingNumber}, ${edgebookNumber}, ${referName}, ${notes},
           ${residential.reqArchitecturalPlan}, ${residential.reqBuildingPermit}, ${residential.reqRegularization},
-          ${siteVisitPending}, ${underConstruction}, ${customStartAt}
+          ${siteVisitPending}, ${underConstruction}, ${plinthInspection}, ${customStartAt}
         )
       `) as { id: number }[])
     : ((await sql`
@@ -1794,14 +1799,14 @@ export async function createProject(formData: FormData) {
           due_date, project_amount, invoice_number, project_package,
           building_number, building_permit_number, drawing_number, edgebook_number, refer_name, notes,
           req_architectural_plan, req_building_permit, req_regularization,
-          site_visit_pending, under_construction
+          site_visit_pending, under_construction, plinth_inspection
         )
         VALUES (
           ${code}, ${name}, ${clientId}, ${location}, ${type}, ${priority}, 'Awaiting Assignment', 'Planning & Design', 0,
           ${dueDate}, ${amount}, ${invoice}, ${projectPackage},
           ${residential.buildingNumber}, ${residential.buildingPermitNumber}, ${drawingNumber}, ${edgebookNumber}, ${referName}, ${notes},
           ${residential.reqArchitecturalPlan}, ${residential.reqBuildingPermit}, ${residential.reqRegularization},
-          ${siteVisitPending}, ${underConstruction}
+          ${siteVisitPending}, ${underConstruction}, ${plinthInspection}
         )
       `) as { id: number }[])
 
@@ -1905,6 +1910,11 @@ export async function updateProjectDetails(formData: FormData) {
   const projectFlags = new Set(formData.getAll("project_flags").map((v) => String(v)))
   const siteVisitPending = projectFlags.has("site_visit_pending")
   const underConstruction = projectFlags.has("under_construction")
+  // Custom Services → Plinth-Level Inspection also activates the status flag
+  const plinthInspection =
+    projectFlags.has("plinth_inspection") ||
+    (projectPackage === "custom" &&
+      selectedServices.includes("plinth_level_inspection"))
 
   if (!id || !name) return { error: "Project name is required." }
   if (
@@ -1964,6 +1974,7 @@ export async function updateProjectDetails(formData: FormData) {
         req_regularization = ${residential.reqRegularization},
         site_visit_pending = ${siteVisitPending},
         under_construction = ${underConstruction},
+        plinth_inspection = ${plinthInspection},
         updated_at = now()
     WHERE id = ${id}
   `

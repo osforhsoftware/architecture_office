@@ -490,23 +490,40 @@ export function ProjectEditDialog({
                 ) : null}
 
                 <FormSection title="Project Status Flags">
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    Optional markers — select all that apply. Plinth is also set when that
+                    custom service is selected.
+                  </p>
                   <div className="flex flex-col gap-2">
-                    {PROJECT_CREATE_FLAGS.map((flag) => (
-                      <label key={flag.key} className="flex cursor-pointer items-center gap-2">
-                        <input
-                          type="checkbox"
-                          name="project_flags"
-                          value={flag.key}
-                          defaultChecked={
-                            flag.key === "site_visit_pending"
-                              ? Boolean(project.site_visit_pending)
-                              : Boolean(project.under_construction)
-                          }
-                          className="size-4 accent-primary"
-                        />
-                        <span className="text-sm">{flag.label}</span>
-                      </label>
-                    ))}
+                    {PROJECT_CREATE_FLAGS.map((flag) => {
+                      const plinthFromService =
+                        flag.key === "plinth_inspection" &&
+                        projectPackage === "custom" &&
+                        activeServiceKeys.includes("plinth_level_inspection")
+                      const defaultChecked =
+                        flag.key === "site_visit_pending"
+                          ? Boolean(project.site_visit_pending)
+                          : flag.key === "under_construction"
+                            ? Boolean(project.under_construction)
+                            : Boolean(project.plinth_inspection) || plinthFromService
+                      return (
+                        <label key={flag.key} className="flex cursor-pointer items-center gap-2">
+                          {plinthFromService ? (
+                            <input type="hidden" name="project_flags" value={flag.key} />
+                          ) : null}
+                          <input
+                            key={`${flag.key}-${plinthFromService ? "on" : "off"}-${defaultChecked ? "1" : "0"}`}
+                            type="checkbox"
+                            name={plinthFromService ? undefined : "project_flags"}
+                            value={flag.key}
+                            defaultChecked={defaultChecked}
+                            disabled={plinthFromService}
+                            className="size-4 accent-primary disabled:opacity-100"
+                          />
+                          <span className="text-sm">{flag.label}</span>
+                        </label>
+                      )
+                    })}
                   </div>
                 </FormSection>
 
