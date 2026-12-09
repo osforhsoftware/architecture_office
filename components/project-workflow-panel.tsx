@@ -24,8 +24,8 @@ import {
   startWork,
   submitForReview,
 } from "@/lib/actions"
-import { PROJECT_STATUSES, RETURN_REASONS, SECTIONS, SECTION_ROLE, formatRolesLabel, userHasRole } from "@/lib/constants"
-import { allowsMultiAssignee, roleForStep } from "@/lib/workflow"
+import { PROJECT_STATUSES, RETURN_REASONS, SECTIONS, SECTION_ROLE, formatRolesLabel } from "@/lib/constants"
+import { allowsMultiAssignee } from "@/lib/workflow"
 import type { WorkflowStepRecord } from "@/lib/workflow"
 import type { AppUser, Project } from "@/lib/types"
 
@@ -67,25 +67,6 @@ export function ProjectWorkflowPanel({
 
   const multiAssign = currentStep ? allowsMultiAssignee(currentStep) : false
   const roleMap = sectionRoleMap ?? SECTION_ROLE
-  const stepRole = currentStep
-    ? roleForStep(currentStep) ?? roleMap[currentStep.section] ?? null
-    : null
-  const sectionStaff = staff.filter((s) => {
-    if (stepRole) return userHasRole(s, stepRole)
-    const sectionRole = roleMap[project.section]
-    return sectionRole ? userHasRole(s, sectionRole) : false
-  })
-
-  const sectionStaffOptions = useMemo(
-    () =>
-      sectionStaff.map((s) => ({
-        value: String(s.id),
-        label: s.name,
-        description: formatRolesLabel(s),
-        avatarUrl: s.avatar_url,
-      })),
-    [sectionStaff],
-  )
 
   const allStaffOptions = useMemo(
     () =>
@@ -103,6 +84,8 @@ export function ProjectWorkflowPanel({
     () => sections.map((s) => ({ value: s, label: s })),
     [sections],
   )
+  const assignDefaultDepartment =
+    currentStep?.section || project.section || sections[0] || null
 
   const completedCount = workflowSteps.filter((s) => s.step_status === "completed").length
 
@@ -156,7 +139,10 @@ export function ProjectWorkflowPanel({
             <AssignmentPanel
               project={project}
               multiAssign={multiAssign}
-              sectionStaffOptions={sectionStaffOptions}
+              staff={staff}
+              departmentOptions={sections}
+              sectionRoleMap={roleMap}
+              defaultDepartment={assignDefaultDepartment}
               pending={pending}
               onRun={run}
             />
