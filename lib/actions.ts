@@ -110,6 +110,7 @@ import {
   requireBillingAccess,
   requireSuperAdmin,
   requireUser,
+  requireWorkAssignAccess,
 } from "./permissions"
 import type { AppUser, InvoiceStatus, OfficeProfile } from "./types"
 import {
@@ -2118,7 +2119,7 @@ export async function saveProjectPageDetails(formData: FormData) {
 }
 
 export async function assignProject(formData: FormData) {
-  const admin = await requireSuperAdmin()
+  const admin = await requireWorkAssignAccess()
   const id = Number(formData.get("project_id"))
   if (!id) return { error: "Invalid project." }
 
@@ -2573,7 +2574,7 @@ export async function returnProject(formData: FormData) {
 }
 
 export async function reassignReturnedProject(formData: FormData) {
-  const admin = await requireSuperAdmin()
+  const admin = await requireWorkAssignAccess()
   const id = Number(formData.get("project_id"))
   const staffIds = parseAssignedStaffIds(formData)
   if (!id || !staffIds.length) return { error: "Select staff to reassign." }

@@ -27,6 +27,7 @@ import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getCurrentUser } from "@/lib/auth"
 import {
+  canAssignWork,
   formatClientId,
   formatCurrency,
   isOfficeAdmin,
@@ -78,6 +79,7 @@ export default async function AdminProjectDetailPage({
   if (billingOnly && project.section !== "Billing") notFound()
 
   const superAdmin = isSuperAdmin(user.role)
+  const assignWork = canAssignWork(user.role)
   /** Closed projects are read-only except for Super Admin. Billing remains available. */
   const detailsReadOnly = project.status === "Closed" && !superAdmin
 
@@ -407,6 +409,7 @@ export default async function AdminProjectDetailPage({
               currentStep={currentStep}
               staff={staff}
               isSuperAdmin={superAdmin}
+              canAssignWork={assignWork}
               userRole={user.role}
               readOnly={detailsReadOnly}
               departmentOptions={departmentOptions}

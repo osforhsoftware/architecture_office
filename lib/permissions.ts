@@ -2,6 +2,7 @@ import "server-only"
 
 import { getCurrentUser } from "./auth"
 import {
+  canAssignWork,
   isOfficeAdmin,
   isSuperAdmin,
   userCanAccessBilling,
@@ -34,6 +35,13 @@ export async function requireSuperAdmin(): Promise<AppUser> {
 export async function requireAdminOrSuperAdmin(): Promise<AppUser> {
   const user = await requireUser()
   if (!isOfficeAdmin(user.role)) throw new ForbiddenError("Forbidden")
+  return user
+}
+
+/** Office Admin or Acmmo Admin — assign / reassign project work */
+export async function requireWorkAssignAccess(): Promise<AppUser> {
+  const user = await requireUser()
+  if (!canAssignWork(user.role)) throw new ForbiddenError("Forbidden")
   return user
 }
 

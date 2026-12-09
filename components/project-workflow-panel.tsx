@@ -35,6 +35,7 @@ export function ProjectWorkflowPanel({
   currentStep,
   staff,
   isSuperAdmin = false,
+  canAssignWork = false,
   canStaffAct = false,
   readOnly = false,
   departmentOptions,
@@ -44,8 +45,10 @@ export function ProjectWorkflowPanel({
   workflowSteps: WorkflowStepRecord[]
   currentStep: WorkflowStepRecord | null
   staff: AppUser[]
-  /** Super Admin may assign, review, reassign, override, and close. */
+  /** Super Admin may review, reassign via override, move dept, and close. */
   isSuperAdmin?: boolean
+  /** Office Admin + Acmmo Admin may assign / reassign staff on work steps. */
+  canAssignWork?: boolean
   /** Staff portal: show start / complete / submit / return actions. */
   canStaffAct?: boolean
   userRole?: string
@@ -114,7 +117,9 @@ export function ProjectWorkflowPanel({
   const isBillingStep = currentStep?.step_type === "billing"
   const isReviewActive = project.status === "Pending Review"
   const showSuperAdminControls = isSuperAdmin && !readOnly
-  const showStaffControls = canStaffAct && !readOnly && !isSuperAdmin
+  const showAssignControls = canAssignWork && !readOnly
+  const showStaffControls = canStaffAct && !readOnly && !isSuperAdmin && !canAssignWork
+  const hasAdminWorkflowControls = showAssignControls || showSuperAdminControls
 
   return (
     <div className="flex flex-col gap-4">
@@ -136,61 +141,69 @@ export function ProjectWorkflowPanel({
         ) : null}
       </div>
 
-      {showSuperAdminControls ? (
+      {hasAdminWorkflowControls ? (
         <div className="flex flex-col gap-4">
-          <ReviewPanel
-            project={project}
-            allStaffOptions={allStaffOptions}
-            pending={pending}
-            onRun={run}
-          />
+          {showSuperAdminControls ? (
+            <ReviewPanel
+              project={project}
+              allStaffOptions={allStaffOptions}
+              pending={pending}
+              onRun={run}
+            />
+          ) : null}
 
-          <AssignmentPanel
-            project={project}
-            multiAssign={multiAssign}
-            sectionStaffOptions={sectionStaffOptions}
-            pending={pending}
-            onRun={run}
-          />
+          {showAssignControls ? (
+            <AssignmentPanel
+              project={project}
+              multiAssign={multiAssign}
+              sectionStaffOptions={sectionStaffOptions}
+              pending={pending}
+              onRun={run}
+            />
+          ) : null}
 
-          <form action={(fd) => run(assignToDepartment, fd)} className="flex flex-col gap-2">
-            <input type="hidden" name="project_id" value={project.id} />
-            <Label>Move to department (admin override)</Label>
-            <FormSelect name="section" required placeholder="Department" options={sectionOptions} />
-            <FormSelect name="assigned_to" placeholder="Optional staff" options={allStaffOptions} />
-            <Button type="submit" variant="outline" disabled={pending}>
-              Move department
-            </Button>
-          </form>
+          {showSuperAdminControls ? (
+            <>
+              <form action={(fd) => run(assignToDepartment, fd)} className="flex flex-col gap-2">
+                <input type="hidden" name="project_id" value={project.id} />
+                <Label>Move to department (admin override)</Label>
+                <FormSelect name="section" required placeholder="Department" options={sectionOptions} />
+                <FormSelect name="assigned_to" placeholder="Optional staff" options={allStaffOptions} />
+                <Button type="submit" variant="outline" disabled={pending}>
+                  Move department
+                </Button>
+              </form>
 
-          <form action={(fd) => run(setProjectStatus, fd)} className="flex flex-col gap-2">
-            <input type="hidden" name="project_id" value={project.id} />
-            <Label>Update status</Label>
-            <Select name="status" value={status} onValueChange={(value) => value && setStatus(value)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PROJECT_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Textarea name="note" placeholder="Status note" />
-            <Button type="submit" variant="outline" disabled={pending}>
-              Update status
-            </Button>
-          </form>
+              <form action={(fd) => run(setProjectStatus, fd)} className="flex flex-col gap-2">
+                <input type="hidden" name="project_id" value={project.id} />
+                <Label>Update status</Label>
+                <Select name="status" value={status} onValueChange={(value) => value && setStatus(value)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PROJECT_STATUSES.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {s}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Textarea name="note" placeholder="Status note" />
+                <Button type="submit" variant="outline" disabled={pending}>
+                  Update status
+                </Button>
+              </form>
 
-          {isBillingStep ? (
-            <form action={(fd) => run(closeProject, fd)}>
-              <input type="hidden" name="project_id" value={project.id} />
-              <Button type="submit" disabled={pending || project.payment_status !== "Paid"}>
-                Close project
-              </Button>
-            </form>
+              {isBillingStep ? (
+                <form action={(fd) => run(closeProject, fd)}>
+                  <input type="hidden" name="project_id" value={project.id} />
+                  <Button type="submit" disabled={pending || project.payment_status !== "Paid"}>
+                    Close project
+                  </Button>
+                </form>
+              ) : null}
+            </>
           ) : null}
         </div>
       ) : showStaffControls ? (
@@ -249,9 +262,9 @@ export function ProjectWorkflowPanel({
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {isSuperAdmin
+          {isSuperAdmin || canAssignWork
             ? "Workflow controls are locked for this project."
-            : "Viewing workflow progress. Only Acmmo Admin can assign, review, or close projects."}
+            : "Viewing workflow progress. Office Admin can assign staff; Acmmo Admin can review or close."}
         </p>
       )}
     </div>

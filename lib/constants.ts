@@ -214,6 +214,11 @@ export function canAddClientsAndProjects(role: string): boolean {
   return isOfficeAdmin(role)
 }
 
+/** Office Admin + Acmmo Admin may assign / reassign staff on active work steps */
+export function canAssignWork(role: string): boolean {
+  return isOfficeAdmin(role)
+}
+
 /** @deprecated Use canAddClientsAndProjects */
 export function canAddStaffAndProjects(role: string): boolean {
   return canAddClientsAndProjects(role)
