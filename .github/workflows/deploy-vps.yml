@@ -90,12 +90,12 @@ jobs:
             fi
 
             echo "== dependencies =="
-            if [ -d node_modules ] && [ -f package-lock.json ]; then
-              echo "node_modules present — skip npm ci"
+            if [ -d node_modules ] && node -e 'const d=Object.keys(require("./package.json").dependencies||{});process.exit(d.every(p=>require("fs").existsSync("node_modules/"+p+"/package.json"))?0:1)' 2>/dev/null; then
+              echo "node_modules complete — skip npm install"
             elif [ -f package-lock.json ]; then
-              npm ci || npm install
+              npm ci --no-audit --no-fund || npm install --no-audit --no-fund
             else
-              npm install
+              npm install --no-audit --no-fund
             fi
 
             echo "== migrations (this DB only via local .env) =="

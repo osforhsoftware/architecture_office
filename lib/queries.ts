@@ -1568,15 +1568,33 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     ) m
   `) as { revenue: number }[]
 
-  const bySection = (await sql`
-    SELECT section, COUNT(*) AS count FROM projects
-    WHERE status NOT IN ('Closed')
-    GROUP BY section
-  `) as { section: string; count: number }[]
+  const [bySectionRows, activeDepartments, byStatus] = await Promise.all([
+    sql`
+      SELECT section, COUNT(*) AS count FROM projects
+      WHERE status NOT IN ('Closed')
+      GROUP BY section
+    ` as Promise<{ section: string; count: number }[]>,
+    listDepartments({ activeOnly: true }),
+    sql`
+      SELECT status, COUNT(*) AS count FROM projects GROUP BY status
+    ` as Promise<{ status: string; count: number }[]>,
+  ])
 
-  const byStatus = (await sql`
-    SELECT status, COUNT(*) AS count FROM projects GROUP BY status
-  `) as { status: string; count: number }[]
+  const sectionCounts = new Map<string, number>()
+  for (const dept of activeDepartments) {
+    sectionCounts.set(dept.name, 0)
+  }
+  for (const row of bySectionRows) {
+    if (!row.section) continue
+    sectionCounts.set(
+      row.section,
+      (sectionCounts.get(row.section) ?? 0) + toSafeNumber(row.count),
+    )
+  }
+  const bySection = Array.from(sectionCounts.entries()).map(([section, count]) => ({
+    section,
+    count,
+  }))
 
   const clientCount = await getClientCount()
   const t = totals[0] ?? {}
@@ -1660,46 +1678,144 @@ export async function getMonthlyRevenueTrend(
   }))
 }
 
+export async function getMonthlyProjectsTrend(
+  months = 12,
+): Promise<{ month: string; created: number; completed: number }[]> {
+  const monthsBack = months - 1
+  const rows = (await sql`
+    WITH RECURSIVE month_series (month_start) AS (
+      SELECT DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL ${monthsBack} MONTH), '%Y-%m-01')
+      UNION ALL
+      SELECT DATE_FORMAT(DATE_ADD(month_start, INTERVAL 1 MONTH), '%Y-%m-01')
+      FROM month_series
+      WHERE month_start < DATE_FORMAT(CURDATE(), '%Y-%m-01')
+    )
+    SELECT
+      DATE_FORMAT(m.month_start, '%b %y') AS month,
+      COALESCE(c.cnt, 0)                  AS created,
+      COALESCE(d.cnt, 0)                  AS completed
+    FROM month_series m
+    LEFT JOIN (
+      SELECT DATE_FORMAT(created_at, '%Y-%m-01') AS month_start, COUNT(*) AS cnt
+      FROM projects
+      WHERE status != 'Cancelled'
+      GROUP BY DATE_FORMAT(created_at, '%Y-%m-01')
+    ) c ON c.month_start = m.month_start
+    LEFT JOIN (
+      SELECT DATE_FORMAT(updated_at, '%Y-%m-01') AS month_start, COUNT(*) AS cnt
+      FROM projects
+      WHERE status IN ('Completed', 'Closed')
+      GROUP BY DATE_FORMAT(updated_at, '%Y-%m-01')
+    ) d ON d.month_start = m.month_start
+    ORDER BY m.month_start
+  `) as { month: string; created: number; completed: number }[]
+
+  return rows.map((r) => ({
+    month: r.month,
+    created: toSafeNumber(r.created),
+    completed: toSafeNumber(r.completed),
+  }))
+}
+
+export async function getProjectsByType(): Promise<{ type: string; count: number }[]> {
+  const rows = (await sql`
+    SELECT COALESCE(NULLIF(TRIM(type), ''), 'Residential') AS type, COUNT(*) AS count
+    FROM projects
+    WHERE status != 'Cancelled'
+    GROUP BY COALESCE(NULLIF(TRIM(type), ''), 'Residential')
+    ORDER BY count DESC
+  `) as { type: string; count: number }[]
+
+  return rows.map((r) => ({
+    type: r.type,
+    count: toSafeNumber(r.count),
+  }))
+}
+
+function isoDay(value: unknown): string {
+  return String(value ?? "").slice(0, 10)
+}
+
+function addIsoDays(iso: string, days: number): string {
+  const [year, month, day] = iso.split("-").map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day + days))
+  return date.toISOString().slice(0, 10)
+}
+
+function eachIsoDay(startDay: string, today: string): string[] {
+  const days: string[] = []
+  for (let offset = 0; offset < 8; offset++) {
+    const day = addIsoDays(startDay, offset)
+    days.push(day)
+    if (day === today) break
+  }
+  return days
+}
+
 /**
- * 7-day sparkline data using a MySQL 8.0 recursive CTE.
+ * 7-day sparkline data. Built in JS so mysql2 prepared statements do not
+ * hit MySQL's "Unknown column 'd.day'" bug with correlated CTE subqueries.
  */
 export async function getKpiSparklines(): Promise<{
   clients: number[]
   projects: number[]
   revenue: number[]
 }> {
-  await ensureClientExtraColumns()
-  const rows = (await sql`
-    WITH RECURSIVE day_series (day) AS (
-      SELECT DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 6 DAY), '%Y-%m-%d')
-      UNION ALL
-      SELECT DATE_FORMAT(DATE_ADD(day, INTERVAL 1 DAY), '%Y-%m-%d')
-      FROM day_series
-      WHERE day < DATE_FORMAT(CURDATE(), '%Y-%m-%d')
-    )
-    SELECT
-      d.day,
-      (SELECT COUNT(*) FROM clients WHERE DATE(created_at) <= d.day AND COALESCE(source, 'office') <> 'finance') AS client_count,
-      (SELECT COUNT(*) FROM projects WHERE DATE(created_at) <= d.day AND status NOT IN ('Closed','Completed')) AS active_count,
-      (
-        SELECT COALESCE(SUM(amount), 0) FROM (
-          SELECT amount FROM payments WHERE DATE(created_at) = d.day
+  const empty = { clients: [0, 0, 0, 0, 0, 0, 0], projects: [0, 0, 0, 0, 0, 0, 0], revenue: [0, 0, 0, 0, 0, 0, 0] }
+  try {
+    await ensureClientExtraColumns()
+    const bounds = (await sql`
+      SELECT
+        DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 6 DAY), '%Y-%m-%d') AS start_day,
+        DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today
+    `) as { start_day: string; today: string }[]
+    const startDay = isoDay(bounds[0]?.start_day)
+    const today = isoDay(bounds[0]?.today)
+    if (!startDay || !today) return empty
+
+    const days = eachIsoDay(startDay, today)
+
+    const [clientRows, projectRows, revenueRows] = await Promise.all([
+      sql`
+        SELECT DATE(created_at) AS day, COUNT(*) AS cnt
+        FROM clients
+        WHERE COALESCE(source, 'office') <> 'finance'
+        GROUP BY DATE(created_at)
+      ` as Promise<{ day: string; cnt: number }[]>,
+      sql`
+        SELECT DATE(created_at) AS day, COUNT(*) AS cnt
+        FROM projects
+        WHERE status NOT IN ('Closed','Completed')
+        GROUP BY DATE(created_at)
+      ` as Promise<{ day: string; cnt: number }[]>,
+      sql`
+        SELECT day, SUM(amount) AS amount
+        FROM (
+          SELECT DATE(created_at) AS day, amount FROM payments
           UNION ALL
-          SELECT ip.amount
+          SELECT DATE(COALESCE(ip.payment_date, ip.created_at)) AS day, ip.amount
           FROM invoice_payments ip
           JOIN invoices i ON i.id = ip.invoice_id
           WHERE i.status != 'Cancelled'
-            AND DATE(COALESCE(ip.payment_date, ip.created_at)) = d.day
-        ) daily_pay
-      ) AS daily_revenue
-    FROM day_series d
-    ORDER BY d.day
-  `) as { day: string; client_count: number; active_count: number; daily_revenue: number }[]
+        ) pay
+        GROUP BY day
+      ` as Promise<{ day: string; amount: number }[]>,
+    ])
 
-  return {
-    clients: rows.map((r) => toSafeNumber(r.client_count)),
-    projects: rows.map((r) => toSafeNumber(r.active_count)),
-    revenue: rows.map((r) => toSafeNumber(r.daily_revenue)),
+    const sumThrough = (rows: { day: string; cnt: number }[], upTo: string) =>
+      rows.reduce((sum, row) => (isoDay(row.day) <= upTo ? sum + toSafeNumber(row.cnt) : sum), 0)
+
+    const amountOn = (rows: { day: string; amount: number }[], day: string) =>
+      rows.reduce((sum, row) => (isoDay(row.day) === day ? sum + toSafeNumber(row.amount) : sum), 0)
+
+    return {
+      clients: days.map((day) => sumThrough(clientRows, day)),
+      projects: days.map((day) => sumThrough(projectRows, day)),
+      revenue: days.map((day) => amountOn(revenueRows, day)),
+    }
+  } catch (error) {
+    console.error("[dashboard] getKpiSparklines failed:", error)
+    return empty
   }
 }
 
